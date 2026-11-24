@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import pytest
-from conftest import Recorder, built_manifest, make_app, run_ticks
+from conftest import SpecRobot, built_manifest, make_app, run_ticks
 
 VERSION = "0.1.0"
 RATE_HZ = 10
@@ -31,13 +31,13 @@ class Room:
 
 
 def run(main, room: Room, ticks: int):
-    pepper = Recorder(answers={"get_people": room})
+    pepper = SpecRobot("softbank_pepper", answers={"get_people": room})
     app = make_app(main, pepper, "softbank_pepper")
     run_ticks(app, ticks, before_tick=lambda a: a.mover.join(5.0))
     return app, pepper
 
 
-def said(pepper: Recorder) -> list[str]:
+def said(pepper: SpecRobot) -> list[str]:
     return [args[0] for name, args, kwargs in pepper.calls if name == "say"]
 
 
@@ -53,6 +53,15 @@ def test_greets_someone_who_comes_close_once(main, caplog):
     assert pepper.calls[0] == ("watch_people", (True,), {})
     lines = [r.getMessage() for r in caplog.records if r.name == "pepper-greeter"]
     assert lines == ["Watching for people.", "Someone is 1.0 m away: saying hello.", "Greeted 1 person."]
+
+
+@pytest.mark.parametrize("distance", [0.5, 0.79])
+def test_someone_very_close_gets_the_words_without_the_arm_gesture(main, distance, caplog):
+    caplog.set_level(logging.INFO, logger="pepper-greeter")
+    app, pepper = run(main, Room({0: [person(3, distance, True)]}), 100)
+    says = [c for c in pepper.calls if c[0] == "say"]
+    assert says == [("say", (main.GREETINGS[0],), {})]
+    assert any("arms still" in r.getMessage() for r in caplog.records)
 
 
 def test_someone_further_than_zone_one_is_left_alone(main):
@@ -88,7 +97,7 @@ def test_does_not_ask_who_is_there_while_speaking(main):
 
     gate = threading.Event()
     room = Room({0: [person(1, 0.9, True)]})
-    pepper = Recorder(answers={"get_people": room, "say": lambda *a, **k: gate.wait(5.0)})
+    pepper = SpecRobot("softbank_pepper", answers={"get_people": room, "say": lambda *a, **k: gate.wait(5.0)})
     app = make_app(main, pepper, "softbank_pepper")
     app.setup()
     for _ in range(50):
@@ -100,7 +109,7 @@ def test_does_not_ask_who_is_there_while_speaking(main):
 
 
 def test_a_pepper_whose_perception_does_not_start_is_refused(main):
-    pepper = Recorder(answers={"watch_people": False})
+    pepper = SpecRobot("softbank_pepper", answers={"watch_people": False})
     app = make_app(main, pepper, "softbank_pepper")
     with pytest.raises(RuntimeError, match="people perception didn't start"):
         app.setup()
@@ -112,7 +121,7 @@ def test_without_animated_speech_it_just_says_hello(main):
             raise RuntimeError("Pepper has no ALAnimatedSpeech service, so this can't be done on this robot")
         return True
 
-    pepper = Recorder(answers={"get_people": Room({0: [person(1, 0.9, True)]}), "say": say})
+    pepper = SpecRobot("softbank_pepper", answers={"get_people": Room({0: [person(1, 0.9, True)]}), "say": say})
     app = make_app(main, pepper, "softbank_pepper")
     run_ticks(app, 50, before_tick=lambda a: a.mover.join(5.0))
     assert [c for c in pepper.calls if c[0] == "say"][-1] == ("say", (main.GREETINGS[0],), {})
@@ -121,7 +130,7 @@ def test_without_animated_speech_it_just_says_hello(main):
 def test_a_stop_while_speaking_reaches_the_sdk(main):
     from monorobot.hal.rpc_protocol import StoppedByUser
 
-    pepper = Recorder(answers={"get_people": Room({0: [person(1, 0.9, True)]})},
+    pepper = SpecRobot("softbank_pepper", answers={"get_people": Room({0: [person(1, 0.9, True)]})},
                       raises={"say": StoppedByUser("not run: stopped by the user")})
     app = make_app(main, pepper, "softbank_pepper")
     with pytest.raises(StoppedByUser):
@@ -129,14 +138,14 @@ def test_a_stop_while_speaking_reaches_the_sdk(main):
 
 
 def test_runs_only_on_pepper(main):
-    app = make_app(main, Recorder(), "aldebaran_nao")
+    app = make_app(main, SpecRobot("aldebaran_nao6"), "aldebaran_nao6")
     with pytest.raises(RuntimeError, match="runs on Pepper"):
         app.setup()
     app.on_shutdown()
 
 
 def test_the_greeted_list_stays_small(main):
-    app = make_app(main, Recorder(), "softbank_pepper")
+    app = make_app(main, SpecRobot("softbank_pepper"), "softbank_pepper")
     app.setup()
     app.speaking = False
     for pid in range(main.GREETED_MAX + 50):

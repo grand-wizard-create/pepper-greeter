@@ -3,8 +3,10 @@
 Pepper's own people perception (NAOqi's people, engagement zone and gaze extractors, on the robot)
 finds the people around it. When someone comes into its first engagement zone, within 1.2 m, and
 it hasn't greeted them yet this run, Pepper says a short hello with its hello gesture and turns its
-eyes green while it speaks. It waits at least ``COOLDOWN_S`` between two greetings. It never drives
-its base and never moves an arm by angle: the gesture is NAOqi's own animation.
+eyes green while it speaks. Someone nearer than ``CLOSE_M`` gets the words alone, with no arm
+gesture, so the arm never swings at a person standing that close. It waits at least
+``COOLDOWN_S`` between two greetings. It never drives its base and never moves an arm by angle:
+the gesture is NAOqi's own animation.
 
 The app runs until it is stopped. Each sentence blocks until it is said, so it runs on a thread of
 its own and ``loop()`` only checks on it: a Stop lands on any tick. Pepper's camera stays on the
@@ -30,6 +32,7 @@ GREETINGS = (
     "Hi there! Nice to see you.",
     "Hello! I'm Pepper. Nice to meet you.",
 )
+CLOSE_M = 0.8                # nearer than this, Pepper greets without moving its arms
 LOOK_EVERY_S = 0.5           # how often it asks Pepper who is around
 COOLDOWN_S = 10.0            # at least this long between two greetings
 GREETED_MAX = 200            # people remembered as greeted; the oldest are forgotten past this
@@ -124,14 +127,19 @@ class PepperGreeter(App):
         self.greetings += 1
         self.last_greeting_tick = self.tick
         distance = person.get("distance_m")
-        if isinstance(distance, (int, float)):
-            log.info("Someone is %.1f m away: saying hello.", distance)
+        known = isinstance(distance, (int, float))
+        # A distance Pepper didn't give counts as close: no gesture.
+        gesture = known and distance >= CLOSE_M
+        if known:
+            log.info("Someone is %.1f m away: saying hello%s.", distance, "" if gesture else ", arms still")
         else:
-            log.info("Someone came close: saying hello.")
+            log.info("Someone came close: saying hello, arms still.")
         self._eyes("green")
         robot = self.robot
 
         def say() -> Any:
+            if not gesture:
+                return robot.say(words)
             try:
                 return robot.say(words, gesture="hello")
             except StoppedByUser:

@@ -1,7 +1,8 @@
 # Pepper greeter
 
 Pepper greets each person who comes within about a metre of it. It says a short hello with its own
-hello gesture, and its eyes turn green while it speaks. It greets each person once per run and
+hello gesture, and its eyes turn green while it speaks. Someone nearer than 80 cm gets the words
+alone, with no arm gesture. It greets each person once per run and
 waits at least 10 seconds between two greetings. It never drives its base.
 
 ## What it runs on
