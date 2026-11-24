@@ -1,0 +1,5 @@
+rate_hz: 10
+robot:
+  type: softbank_pepper
+  isolate: true
+devices: []
